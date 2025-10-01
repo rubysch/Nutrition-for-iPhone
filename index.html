@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="white">
+  <meta name="apple-mobile-web-app-title" content="Nutrition">
+  <title>תפריט תזונה – LIVE</title>
+  <style>
+:root{
+  --bg:#f7f8fb; --card:#ffffff; --fg:#101321; --muted:#6b7280;
+  --accent:#3756ff; --pill:#eef1f7; --shadow:0 12px 30px rgba(0,0,0,.08); --radius:18px;
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+header{position:sticky; top:0; background:var(--card); box-shadow:var(--shadow); z-index:10}
+.wrap{max-width:1000px; margin:0 auto; padding:16px}
+h1{margin:6px 0 4px; font-size:24px}
+.badge{padding:4px 10px; border-radius:999px; background:var(--pill); color:var(--accent); font-weight:700; font-size:12px}
+.section{margin:18px 0 24px}
+.card{background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid #e8ecf5}
+.card-head{padding:12px 14px; font-weight:800; border-bottom:1px solid #e8ecf5}
+.row{display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; padding:12px 14px}
+.field{flex:1; min-width:220px; display:flex; flex-direction:column; gap:8px}
+label{font-size:12px; color:var(--muted)}
+select, input{padding:10px 12px; border:1px solid #e2e8f0; background:#fff; border-radius:10px; font-size:15px}
+.kpi{display:flex; gap:10px; flex-wrap:wrap}
+.kpi span{padding:6px 10px; border-radius:999px; background:var(--pill); font-size:12px}
+.btn{padding:10px 14px; border-radius:10px; border:1px solid #dbe3ef; background:#f1f5ff; color:#1f3cff; font-weight:700; cursor:pointer}
+.btn.alt{background:#f6f7f9; color:#111}
+.totals{display:flex; gap:10px; flex-wrap:wrap; padding:12px 14px}
+.totals span{padding:6px 10px; border-radius:999px; background:var(--pill); font-size:13px}
+canvas{background:#fff; border:1px solid #e8ecf5; border-radius:10px}
+.legend{display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:13px; color:#111}
+.legend .dot{width:12px; height:12px; border-radius:50%}
+
+html, body { height: 100%; -webkit-text-size-adjust: 100%; }
+body{ 
+  min-height: 100dvh; 
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: calc(16px + env(safe-area-inset-top));
+  background: var(--bg);
+  touch-action: manipulation;
+}
+input, select, button { font-size: 16px; }
+.wrap{ max-width: 430px; margin: 0 auto; }
+@media (orientation: landscape){
+  .landscape-hint{ display:block; }
+  .row{ flex-direction: column; }
+  .wrap{ max-width: 680px; }
+}
+.landscape-hint{ display:none; margin:8px 0; color:#9aa0aa; font-size:12px }
+canvas{ width: 100% !important; height: 240px !important; }
+
+</style>
+
+<script>
+function setVh(){ const vh = window.visualViewport ? window.visualViewport.height * 0.01 : window.innerHeight*0.01; document.documentElement.style.setProperty('--vh', `${vh}px`); }
+window.addEventListener('resize', setVh); window.addEventListener('orientationchange', setVh); setVh();
+</script>
+
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="badge">תפריט • LIVE</span>
+    <h1>תפריט יומי עם תחליפים + הזנה מותאמת (עדכון מיידי)</h1>
+    <div class="row" style="padding-top:6px">
+      <button class="btn alt" id="resetAll">איפוס הכל</button>
+    </div>
+    <div id="dailyTotals" class="totals"></div>
+<div class="landscape-hint">טיפ: לסידור טוב יותר בסיבוב מסך, עדיף מצב אנכי.</div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-head">סיכום חזותי</div>
+      <div class="row" style="align-items:stretch">
+        <div class="field" style="min-width:280px;flex:1">
+          <label>גרף מאקרו (גרם)</label>
+          <canvas id="chartMacros" width="520" height="300" style="width:420px;height:240px"></canvas>
+          <div class="legend" id="legendMacros"></div>
+        </div>
+        <div class="field" style="min-width:280px;flex:1">
+          <label>דיאגרמת קלוריות (מאקרו → קל׳)</label>
+          <canvas id="chartCalories" width="520" height="300" style="width:420px;height:240px"></canvas>
+          <div class="legend" id="legendCalories"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<section class="section"><div class="card"><div class="card-head">בוקר / אחרי אימון</div>
+        <div class="row">
+          <div class="field">
+            <label>מנת חלבון</label>
+            <select class="opt" data-macros='[{"name_he": "יוגורט 300 גר׳", "name_en": "Yogurt 300 g", "kcal": 165, "protein": 15, "carbs": 18, "fat": 3}, {"name_he": "קוטג׳ 5% 250 גר׳", "name_en": "Cottage cheese 5% 250 g", "kcal": 200, "protein": 29, "carbs": 6, "fat": 7}, {"name_he": "טופו קשה 250 גר׳", "name_en": "Firm tofu 250 g", "kcal": 190, "protein": 22, "carbs": 4, "fat": 10}, {"name_he": "סקיר 250 גר׳", "name_en": "Skyr 250 g", "kcal": 170, "protein": 24, "carbs": 10, "fat": 0}]'><option value="-1">ללא | None</option><option value="0">יוגורט 300 גר׳ | Yogurt 300 g</option><option value="1">קוטג׳ 5% 250 גר׳ | Cottage cheese 5% 250 g</option><option value="2">טופו קשה 250 גר׳ | Firm tofu 250 g</option><option value="3">סקיר 250 גר׳ | Skyr 250 g</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>פחמימה/דגן</label>
+            <select class="opt" data-macros='[{"name_he": "שיבולת שועל 40 גר׳", "name_en": "Oats 40 g", "kcal": 155, "protein": 5, "carbs": 27, "fat": 3}, {"name_he": "לחם מלא 2 פרוסות", "name_en": "Whole‑grain bread 2 slices", "kcal": 160, "protein": 8, "carbs": 28, "fat": 2}, {"name_he": "טורטיית חיטה מלאה 1", "name_en": "Whole‑wheat tortilla 1", "kcal": 150, "protein": 5, "carbs": 26, "fat": 4}, {"name_he": "פתיתים מלאים 3/4 כוס מבושלים", "name_en": "Whole ptitim 3/4 cup cooked", "kcal": 150, "protein": 5, "carbs": 30, "fat": 1}]'><option value="-1">ללא | None</option><option value="0">שיבולת שועל 40 גר׳ | Oats 40 g</option><option value="1">לחם מלא 2 פרוסות | Whole‑grain bread 2 slices</option><option value="2">טורטיית חיטה מלאה 1 | Whole‑wheat tortilla 1</option><option value="3">פתיתים מלאים 3/4 כוס מבושלים | Whole ptitim 3/4 cup cooked</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>שומן/תוספת</label>
+            <select class="opt" data-macros='[{"name_he": "אגוזים 20 גר׳", "name_en": "Nuts 20 g", "kcal": 120, "protein": 3, "carbs": 4, "fat": 11}, {"name_he": "חמאת בוטנים טבעית 1 כף", "name_en": "Natural peanut butter 1 tbsp", "kcal": 95, "protein": 4, "carbs": 3, "fat": 8}, {"name_he": "טחינה 1 כף", "name_en": "Tahini 1 tbsp", "kcal": 90, "protein": 3, "carbs": 1, "fat": 8}, {"name_he": "גרעיני דלעת 20 גר׳", "name_en": "Pumpkin seeds 20 g", "kcal": 110, "protein": 6, "carbs": 2, "fat": 9}]'><option value="-1">ללא | None</option><option value="0">אגוזים 20 גר׳ | Nuts 20 g</option><option value="1">חמאת בוטנים טבעית 1 כף | Natural peanut butter 1 tbsp</option><option value="2">טחינה 1 כף | Tahini 1 tbsp</option><option value="3">גרעיני דלעת 20 גר׳ | Pumpkin seeds 20 g</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>פרי</label>
+            <select class="opt" data-macros='[{"name_he": "בננה בינונית", "name_en": "Banana (medium)", "kcal": 105, "protein": 1, "carbs": 27, "fat": 0}, {"name_he": "תפוח גדול", "name_en": "Apple (large)", "kcal": 115, "protein": 1, "carbs": 30, "fat": 0}, {"name_he": "אגס גדול", "name_en": "Pear (large)", "kcal": 110, "protein": 1, "carbs": 29, "fat": 0}, {"name_he": "תמרים 2 יח׳", "name_en": "Dates x2", "kcal": 110, "protein": 1, "carbs": 30, "fat": 0}]'><option value="-1">ללא | None</option><option value="0">בננה בינונית | Banana (medium)</option><option value="1">תפוח גדול | Apple (large)</option><option value="2">אגס גדול | Pear (large)</option><option value="3">תמרים 2 יח׳ | Dates x2</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        </div></section><section class="section"><div class="card"><div class="card-head">צהריים</div>
+        <div class="row">
+          <div class="field">
+            <label>מנת חלבון</label>
+            <select class="opt" data-macros='[{"name_he": "חזה עוף 200 גר׳", "name_en": "Chicken breast 200 g", "kcal": 330, "protein": 62, "carbs": 0, "fat": 6}, {"name_he": "בשר טחון 5% 200 גר׳", "name_en": "Ground beef 5% 200 g", "kcal": 350, "protein": 52, "carbs": 0, "fat": 16}, {"name_he": "דג סלמון 150 גר׳", "name_en": "Salmon 150 g", "kcal": 300, "protein": 32, "carbs": 0, "fat": 18}, {"name_he": "חזה הודו 200 גר׳", "name_en": "Turkey breast 200 g", "kcal": 320, "protein": 60, "carbs": 0, "fat": 5}, {"name_he": "עדשים מבושלות 1.5 כוס", "name_en": "Cooked lentils 1.5 cups", "kcal": 330, "protein": 24, "carbs": 54, "fat": 1}]'><option value="-1">ללא | None</option><option value="0">חזה עוף 200 גר׳ | Chicken breast 200 g</option><option value="1">בשר טחון 5% 200 גר׳ | Ground beef 5% 200 g</option><option value="2">דג סלמון 150 גר׳ | Salmon 150 g</option><option value="3">חזה הודו 200 גר׳ | Turkey breast 200 g</option><option value="4">עדשים מבושלות 1.5 כוס | Cooked lentils 1.5 cups</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>פחמימה</label>
+            <select class="opt" data-macros='[{"name_he": "אורז מלא 1 כוס מבושל", "name_en": "Brown rice 1 cup cooked", "kcal": 215, "protein": 5, "carbs": 45, "fat": 2}, {"name_he": "קינואה 1 כוס מבושל", "name_en": "Quinoa 1 cup cooked", "kcal": 220, "protein": 8, "carbs": 39, "fat": 4}, {"name_he": "בטטה אפויה בינונית", "name_en": "Baked sweet potato (med)", "kcal": 200, "protein": 4, "carbs": 45, "fat": 0}, {"name_he": "פסטה מחיטה מלאה 1 כוס", "name_en": "Whole‑wheat pasta 1 cup", "kcal": 200, "protein": 7, "carbs": 42, "fat": 1}]'><option value="-1">ללא | None</option><option value="0">אורז מלא 1 כוס מבושל | Brown rice 1 cup cooked</option><option value="1">קינואה 1 כוס מבושל | Quinoa 1 cup cooked</option><option value="2">בטטה אפויה בינונית | Baked sweet potato (med)</option><option value="3">פסטה מחיטה מלאה 1 כוס | Whole‑wheat pasta 1 cup</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>שומן/רוטב</label>
+            <select class="opt" data-macros='[{"name_he": "שמן זית 1 כף", "name_en": "Olive oil 1 tbsp", "kcal": 120, "protein": 0, "carbs": 0, "fat": 14}, {"name_he": "½ אבוקדו", "name_en": "½ Avocado", "kcal": 120, "protein": 2, "carbs": 6, "fat": 10}, {"name_he": "טחינה 1 כף", "name_en": "Tahini 1 tbsp", "kcal": 90, "protein": 3, "carbs": 1, "fat": 8}, {"name_he": "פסטו 1 כף", "name_en": "Pesto 1 tbsp", "kcal": 90, "protein": 1, "carbs": 1, "fat": 9}]'><option value="-1">ללא | None</option><option value="0">שמן זית 1 כף | Olive oil 1 tbsp</option><option value="1">½ אבוקדו | ½ Avocado</option><option value="2">טחינה 1 כף | Tahini 1 tbsp</option><option value="3">פסטו 1 כף | Pesto 1 tbsp</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        </div></section><section class="section"><div class="card"><div class="card-head">נשנוש</div>
+        <div class="row">
+          <div class="field">
+            <label>מנת חלבון/נשנוש</label>
+            <select class="opt" data-macros='[{"name_he": "חטיף חלבון (20 גר׳ חלבון)", "name_en": "Protein bar (20 g protein)", "kcal": 200, "protein": 20, "carbs": 20, "fat": 7}, {"name_he": "טוסט מלחם מלא + פסטרמת הודו", "name_en": "Whole‑grain toast + turkey pastrami", "kcal": 230, "protein": 20, "carbs": 25, "fat": 6}, {"name_he": "שקדים/אגוזי לוז חופן", "name_en": "Almonds/hazelnuts handful (~25 g)", "kcal": 150, "protein": 5, "carbs": 6, "fat": 13}, {"name_he": "סקיר 170 גר׳", "name_en": "Skyr 170 g", "kcal": 110, "protein": 17, "carbs": 7, "fat": 0}]'><option value="-1">ללא | None</option><option value="0">חטיף חלבון (20 גר׳ חלבון) | Protein bar (20 g protein)</option><option value="1">טוסט מלחם מלא + פסטרמת הודו | Whole‑grain toast + turkey pastrami</option><option value="2">שקדים/אגוזי לוז חופן | Almonds/hazelnuts handful (~25 g)</option><option value="3">סקיר 170 גר׳ | Skyr 170 g</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        </div></section><section class="section"><div class="card"><div class="card-head">ערב</div>
+        <div class="row">
+          <div class="field">
+            <label>מנת חלבון</label>
+            <select class="opt" data-macros='[{"name_he": "בקר רזה 180 גר׳ (סינטה/אנטרקוט רזה/טחון רזה)", "name_en": "Lean beef 180 g", "kcal": 330, "protein": 45, "carbs": 0, "fat": 15}, {"name_he": "חזה עוף 200 גר׳", "name_en": "Chicken breast 200 g", "kcal": 330, "protein": 62, "carbs": 0, "fat": 6}, {"name_he": "דג לבן 220 גר׳ (אמנון/בקלה)", "name_en": "White fish 220 g", "kcal": 240, "protein": 46, "carbs": 0, "fat": 5}, {"name_he": "סלמון 150 גר׳", "name_en": "Salmon 150 g", "kcal": 300, "protein": 32, "carbs": 0, "fat": 18}]'><option value="-1">ללא | None</option><option value="0">בקר רזה 180 גר׳ (סינטה/אנטרקוט רזה/טחון רזה) | Lean beef 180 g</option><option value="1">חזה עוף 200 גר׳ | Chicken breast 200 g</option><option value="2">דג לבן 220 גר׳ (אמנון/בקלה) | White fish 220 g</option><option value="3">סלמון 150 גר׳ | Salmon 150 g</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>ירקות/תוספת</label>
+            <select class="opt" data-macros='[{"name_he": "ירקות מאודים / סלט גדול", "name_en": "Steamed veg / big salad", "kcal": 80, "protein": 3, "carbs": 12, "fat": 2}, {"name_he": "תערובת ירוקה מוקפצת", "name_en": "Green stir‑fry mix", "kcal": 100, "protein": 4, "carbs": 14, "fat": 3}, {"name_he": "מרק ירקות צח", "name_en": "Clear vegetable soup", "kcal": 90, "protein": 3, "carbs": 15, "fat": 2}]'><option value="-1">ללא | None</option><option value="0">ירקות מאודים / סלט גדול | Steamed veg / big salad</option><option value="1">תערובת ירוקה מוקפצת | Green stir‑fry mix</option><option value="2">מרק ירקות צח | Clear vegetable soup</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>שומן</label>
+            <select class="opt" data-macros='[{"name_he": "½ אבוקדו", "name_en": "½ Avocado", "kcal": 120, "protein": 2, "carbs": 6, "fat": 10}, {"name_he": "שמן זית 1 כף", "name_en": "Olive oil 1 tbsp", "kcal": 120, "protein": 0, "carbs": 0, "fat": 14}, {"name_he": "טחינה 1 כף", "name_en": "Tahini 1 tbsp", "kcal": 90, "protein": 3, "carbs": 1, "fat": 8}]'><option value="-1">ללא | None</option><option value="0">½ אבוקדו | ½ Avocado</option><option value="1">שמן זית 1 כף | Olive oil 1 tbsp</option><option value="2">טחינה 1 כף | Tahini 1 tbsp</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        </div></section><section class="section"><div class="card"><div class="card-head">לפני שינה (אם רעב/ה)</div>
+        <div class="row">
+          <div class="field">
+            <label>חלבון רזה</label>
+            <select class="opt" data-macros='[{"name_he": "קוטג׳ 5% 250 גר׳", "name_en": "Cottage cheese 5% 250 g", "kcal": 200, "protein": 29, "carbs": 6, "fat": 7}, {"name_he": "סקיר 250 גר׳", "name_en": "Skyr 250 g", "kcal": 170, "protein": 24, "carbs": 10, "fat": 0}, {"name_he": "יוגורט 300 גר׳", "name_en": "Yogurt 300 g", "kcal": 165, "protein": 15, "carbs": 18, "fat": 3}]'><option value="-1">ללא | None</option><option value="0">קוטג׳ 5% 250 גר׳ | Cottage cheese 5% 250 g</option><option value="1">סקיר 250 גר׳ | Skyr 250 g</option><option value="2">יוגורט 300 גר׳ | Yogurt 300 g</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        
+        <div class="row">
+          <div class="field">
+            <label>שומן קטן</label>
+            <select class="opt" data-macros='[{"name_he": "אגוזים 30 גר׳", "name_en": "Nuts 30 g", "kcal": 180, "protein": 6, "carbs": 6, "fat": 16}, {"name_he": "חמאת בוטנים 1 כף", "name_en": "Peanut butter 1 tbsp", "kcal": 95, "protein": 4, "carbs": 3, "fat": 8}]'><option value="-1">ללא | None</option><option value="0">אגוזים 30 גר׳ | Nuts 30 g</option><option value="1">חמאת בוטנים 1 כף | Peanut butter 1 tbsp</option></select>
+          </div>
+          <div class="field">
+            <label>ערכים משוערים</label>
+            <div class="kpi"><span>~0 קל׳</span><span>חלבון 0g</span><span>פחמ׳ 0g</span><span>שומן 0g</span></div>
+          </div>
+        </div>
+        </div></section>
+<section class="section">
+  <div class="card">
+    <div class="card-head">הוספת מזון מותאם (חישוב לפי 100 גרם)</div>
+    <div class="row">
+      <div class="field"><label>שם המזון</label><input id="cfName" placeholder="לדוגמה: פסטה מבושלת"></div>
+      <div class="field"><label>קלוריות ל-100ג׳</label><input id="cfKcal" type="number" step="1" placeholder="לדוגמה: 150"></div>
+      <div class="field"><label>חלבון ל-100ג׳ (g)</label><input id="cfProt" type="number" step="0.1" placeholder="לדוגמה: 5"></div>
+      <div class="field"><label>פחמימות ל-100ג׳ (g)</label><input id="cfCarb" type="number" step="0.1" placeholder="לדוגמה: 30"></div>
+      <div class="field"><label>שומן ל-100ג׳ (g)</label><input id="cfFat" type="number" step="0.1" placeholder="לדוגמה: 1.5"></div>
+      <div class="field"><label>משקל מנה (גרם)</label><input id="cfGrams" type="number" step="1" placeholder="לדוגמה: 180"></div>
+    </div>
+    <div class="row" style="padding-top:0">
+      <div class="field" style="flex:1; min-width:100%">
+        <label>מזונות מותאמים שהוספת</label>
+        <table id="cfTable" style="width:100%; border-collapse:collapse; font-size:14px">
+          <thead>
+            <tr style="background:#f1f4fb">
+              <th style="padding:8px; border:1px solid #e8ecf5">שם</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">משקל (ג׳)</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">קל׳</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">חלבון</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">פחמ׳</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">שומן</th>
+              <th style="padding:8px; border:1px solid #e8ecf5">מחיקה</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function(){
+  // Helpers
+  function renderKpi(row, d){
+    const k=row.querySelector('.kpi');
+    k.innerHTML = `<span>~${d.kcal} קל׳</span><span>חלבון ${d.protein}g</span><span>פחמ׳ ${d.carbs}g</span><span>שומן ${d.fat}g</span>`;
+  }
+  // simple crisp scaling
+  function setupHiDPI(c){
+    const dpr = Math.max(1, window.devicePixelRatio||1);
+    const rect = c.getBoundingClientRect();
+    if (!rect.width || !rect.height) return dpr;
+    c.width = Math.round(rect.width * dpr);
+    c.height= Math.round(rect.height* dpr);
+    return dpr;
+  }
+  function barChart(canvasId, labels, values, colors, legendEl){
+    const c=document.getElementById(canvasId); if(!c) return; const dpr=setupHiDPI(c), ctx=c.getContext('2d');
+    const W=c.width,H=c.height,pad=40*dpr, base=H-pad, maxV=Math.max(10,...values)*1.15;
+    ctx.clearRect(0,0,W,H); ctx.strokeStyle='#e3e8f3'; for(let i=0;i<=5;i++){const y=pad+(base-pad)*i/5; ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();}
+    const bw=(W-pad*2)/(values.length*1.8), gap=bw*0.8;
+    values.forEach((v,i)=>{const h=(v/maxV)*(base-pad),x=pad+i*(bw+gap)+gap/2,y=base-h; ctx.fillStyle=colors[i%colors.length]; ctx.fillRect(x,y,bw,h);
+      ctx.fillStyle='#111'; ctx.font=(12*dpr)+'px system-ui'; ctx.textAlign='center'; ctx.fillText(labels[i],x+bw/2,base+14*dpr); ctx.fillText(String(v),x+bw/2,Math.max(12*dpr,y-6*dpr));});
+    // legend HTML
+    const host=document.getElementById(legendEl); host.innerHTML = labels.map((l,i)=>`<span class="dot" style="background:${colors[i]}"></span> ${l}`).join(' • ');
+  }
+  function donut(canvasId, segments, legendEl){
+    const c=document.getElementById(canvasId); if(!c) return; const dpr=setupHiDPI(c), ctx=c.getContext('2d');
+    const W=c.width,H=c.height,cx=W/2,cy=H/2,r=Math.min(W,H)/2-16*dpr,inner=r*0.58;
+    ctx.clearRect(0,0,W,H);
+    const total=segments.reduce((a,s)=>a+s.value,0)||1; let start=-Math.PI/2;
+    segments.forEach(s=>{const ang=(s.value/total)*Math.PI*2; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.fillStyle=s.color; ctx.arc(cx,cy,r,start,start+ang); ctx.lineTo(cx,cy); ctx.fill(); start+=ang;});
+    ctx.globalCompositeOperation='destination-out'; ctx.beginPath(); ctx.arc(cx,cy,inner,0,Math.PI*2); ctx.fill(); ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle='#111'; ctx.textAlign='center'; ctx.font='bold '+(18*dpr)+'px system-ui'; ctx.fillText(`סה"כ: ${Math.round(total)} קל׳`, cx, cy+6*dpr);
+    // legend HTML
+    const host=document.getElementById(legendEl);
+    host.innerHTML = segments.map(s=>`<span class="dot" style="background:${s.color}"></span> ${s.label}: ${Math.round(s.value)} קל׳`).join(' • ');
+  }
+
+  // State: custom foods storage
+  const KEY='nutrition:custom';
+  function load(){ try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []} }
+  function save(list){ localStorage.setItem(KEY, JSON.stringify(list)); }
+  function calc100(p, g){ const r=g/100; return {kcal:Math.round(p.kcal*r), protein:+(p.protein*r).toFixed(1), carbs:+(p.carbs*r).toFixed(1), fat:+(p.fat*r).toFixed(1)} }
+
+  function renderCustomTable(){
+    const tb=document.querySelector('#cfTable tbody'); if(!tb) return; tb.innerHTML='';
+    load().forEach((it,i)=>{
+      const tr=document.createElement('tr');
+      const mk=txt=>{const td=document.createElement('td'); td.style.padding='8px'; td.style.border='1px solid #e8ecf5'; td.textContent=txt; return td;};
+      tr.appendChild(mk(it.name)); tr.appendChild(mk(it.grams)); tr.appendChild(mk(it.kcal)); tr.appendChild(mk(it.protein)); tr.appendChild(mk(it.carbs)); tr.appendChild(mk(it.fat));
+      const del=document.createElement('td'); del.style.padding='8px'; del.style.border='1px solid #e8ecf5';
+      const btn=document.createElement('button'); btn.className='btn alt'; btn.textContent='מחק';
+      btn.onclick=()=>{const L=load(); L.splice(i,1); save(L); renderCustomTable(); updateAll();};
+      del.appendChild(btn); tr.appendChild(del); tb.appendChild(tr);
+    });
+  }
+
+  function updateAll(){
+    // predefined totals
+    let p={kcal:0,protein:0,carbs:0,fat:0};
+    document.querySelectorAll('select.opt').forEach(sel=>{
+      const data=JSON.parse(sel.dataset.macros); const idx=parseInt(sel.value,10);
+      if(!isNaN(idx) && idx>=0){ const d=data[idx]||data[0]; p.kcal+=d.kcal; p.protein+=d.protein; p.carbs+=d.carbs; p.fat+=d.fat; }
+    });
+    // custom totals
+    const c=load().reduce((a,it)=>{a.kcal+=it.kcal; a.protein+=it.protein; a.carbs+=it.carbs; a.fat+=it.fat; return a;},{kcal:0,protein:0,carbs:0,fat:0});
+    const all={kcal:Math.round(p.kcal+c.kcal), protein:+(p.protein+c.protein).toFixed(1), carbs:+(p.carbs+c.carbs).toFixed(1), fat:+(p.fat+c.fat).toFixed(1)};
+
+    // totals UI
+    const host=document.getElementById('dailyTotals');
+    host.innerHTML=`
+      <span>קל׳ מהתפריט: ${p.kcal}</span>
+      <span>חלבון: ${p.protein.toFixed ? p.protein.toFixed(1):p.protein}g</span>
+      <span>פחמ׳: ${p.carbs.toFixed ? p.carbs.toFixed(1):p.carbs}g</span>
+      <span>שומן: ${p.fat.toFixed ? p.fat.toFixed(1):p.fat}g</span>
+      <span style="margin-inline-start:12px">+</span>
+      <span>קל׳ מותאם: ${c.kcal}</span>
+      <span>חלבון: ${c.protein}g</span>
+      <span>פחמ׳: ${c.carbs}g</span>
+      <span>שומן: ${c.fat}g</span>
+      <span style="margin-inline-start:12px; font-weight:700">סה״כ יומי: ${all.kcal} קל׳ | חלבון ${all.protein}g | פחמ׳ ${all.carbs}g | שומן ${all.fat}g</span>`;
+
+    // charts
+    barChart('chartMacros', ['Protein','Carbs','Fat'], [all.protein,all.carbs,all.fat], ['#4169E1','#34A853','#FBBC05'], 'legendMacros');
+    donut('chartCalories', [
+      {label:'Protein', value: all.protein*4, color:'#4169E1'},
+      {label:'Carbs',   value: all.carbs*4,   color:'#34A853'},
+      {label:'Fat',     value: all.fat*9,     color:'#FBBC05'},
+    ], 'legendCalories');
+  }
+
+  // Bind selects (live)
+  document.querySelectorAll('select.opt').forEach(sel=>{
+    const data=JSON.parse(sel.dataset.macros);
+    const row=sel.closest('.row');
+    sel.addEventListener('change', ()=>{
+      const idx=parseInt(sel.value,10);
+      if (isNaN(idx) || idx<0) renderKpi(row, {kcal:0,protein:0,carbs:0,fat:0});
+      else renderKpi(row, data[idx]||data[0]);
+      updateAll();
+    });
+  });
+
+  // Bind custom inputs (live + debounce)
+  const ids=['cfName','cfKcal','cfProt','cfCarb','cfFat','cfGrams'];
+  const els=ids.map(id=>document.getElementById(id));
+  let t=null;
+  function onInput(){
+    clearTimeout(t); t=setTimeout(()=>{
+      const [nameEl,kcalEl,protEl,carbEl,fatEl,gramsEl]=els;
+      const name=nameEl.value.trim(), kcal=parseFloat(kcalEl.value), prot=parseFloat(protEl.value), carb=parseFloat(carbEl.value), fat=parseFloat(fatEl.value), grams=parseFloat(gramsEl.value);
+      if(!name || [kcal,prot,carb,fat,grams].some(Number.isNaN)){ updateAll(); return; }
+      const tot=calc100({kcal,protein:prot,carbs:carb,fat}, grams);
+      const L=load();
+      const idx=L.findIndex(x=>x.name.toLowerCase()===name.toLowerCase() && Number(x.grams)===Number(grams));
+      if(idx>=0) L[idx]={name, grams, ...tot}; else L.push({name, grams, ...tot});
+      save(L); renderCustomTable(); updateAll();
+    },150);
+  }
+  els.forEach(e=>e && e.addEventListener('input', onInput));
+
+  // Reset
+  document.getElementById('resetAll').addEventListener('click', ()=>{
+    if(confirm('לאפס את כל המזונות המותאמים והבחירות?')){
+      localStorage.removeItem('nutrition:custom');
+      document.querySelectorAll('select.opt').forEach(sel=> sel.value='-1');
+      renderCustomTable(); updateAll();
+    }
+  });
+
+  // First paint
+  renderCustomTable(); updateAll();
+})();
+</script>
+
+</main>
+<footer>© 2025 • LIVE: עדכון מיידי, טבלאות, וגרפים חדים.</footer>
+</body>
+</html>
